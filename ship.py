@@ -3,11 +3,12 @@ Program Name: ship.py - Starbase Overdrive (Alien Invasion, Track 1: Custom Game
 Author: Boston Deevech
 Purpose: The player's ship. Milestone 1 adds free movement inside a lower
     "flight zone" (WASD or arrow keys), hold-to-fire, and a stacking energy
-    shield that will absorb enemy hits once return fire arrives in Milestone 2.
+    shield. In Milestone 2 each shield charge absorbs one enemy shot; alien
+    ramming is checked by the fleet (AlienFleet.check_ship_rammed).
 Starter Code Links:
     https://github.com/RedBeard41/alien_Invasion_starter
     https://github.com/LordKarnox/alien_Invasion_starter
-Date Updated: 2026-11-15
+Date Updated: 2026-11-30
 """
 import pygame
 from typing import TYPE_CHECKING, Optional
@@ -101,9 +102,7 @@ class Ship:
         self.shield = min(self.settings.shield_max, self.shield + amount)
 
     def absorb_hit(self) -> bool:
-        """Spend a shield charge to block a hit.
-
-        Hook for Milestone 2 enemy return fire.
+        """Spend a shield charge to block one enemy shot.
 
         Returns:
             True if the shield blocked the hit, False if the ship is exposed.
@@ -123,8 +122,3 @@ class Ship:
         self.moving_up = False
         self.moving_down = False
         self.firing = False
-
-    # --- MILESTONE 2 (ship vs. alien fleet) - isolated, not used in M1 ---
-    # def check_collisions(self, other_group):
-    #     """Return True if any sprite in other_group touches the ship."""
-    #     return pygame.sprite.spritecollideany(self, other_group) is not None

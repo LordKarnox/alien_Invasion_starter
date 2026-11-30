@@ -4,11 +4,12 @@ Author: Boston Deevech
 Purpose: New Milestone 1 module. Defines falling power-up capsules and the
     manager that spawns, moves, draws and collects them. Power-ups grant
     Spread or Rapid fire for a limited time, vent weapon heat (Coolant), or
-    add a shield charge. In Milestone 2 destroyed aliens will drop these too.
+    add a shield charge. In Milestone 2 destroyed aliens drop them, using
+    each alien type's drop chance, instead of on a timer.
 Starter Code Links:
     https://github.com/RedBeard41/alien_Invasion_starter
     https://github.com/LordKarnox/alien_Invasion_starter
-Date Updated: 2026-11-15
+Date Updated: 2026-11-30
 """
 import random
 import pygame
@@ -24,19 +25,20 @@ class PowerUp(Sprite):
     """A capsule that drifts down the screen until collected or missed."""
 
     def __init__(self, image: pygame.Surface, kind: str, x: int,
-                 speed: float) -> None:
-        """Create a power-up just above the top edge of the screen.
+                 speed: float, y: int = 0) -> None:
+        """Create a power-up whose bottom edge starts at (x, y).
 
         Args:
             image: The capsule image for this kind of power-up.
             kind: A key of settings.powerup_types.
             x: Horizontal center of the capsule in pixels.
             speed: Fall speed in pixels per frame.
+            y: Starting bottom edge; 0 (default) is just above the screen.
         """
         super().__init__()
         self.kind = kind
         self.image = image
-        self.rect = self.image.get_rect(midbottom=(x, 0))
+        self.rect = self.image.get_rect(midbottom=(x, y))
         self.y = float(self.rect.y)
         self.speed = speed
 
@@ -60,7 +62,12 @@ class PowerUpManager:
                                      self.settings.powerup_font_size)
         self.images = {kind: self._build_image(info['label'], info['color'])
                        for kind, info in self.settings.powerup_types.items()}
-        self.next_spawn_at = pygame.time.get_ticks() + self.settings.powerup_spawn_ms
+        self._schedule_next_spawn()
+
+    def _schedule_next_spawn(self) -> None:
+        """Set the next timed drop, or disable timed drops if the interval is 0."""
+        interval = self.settings.powerup_spawn_ms
+        self.next_spawn_at = (pygame.time.get_ticks() + interval) if interval else None
 
     def _build_image(self, label: str, color: tuple) -> pygame.Surface:
         """Draw a round, labelled capsule with a transparent background."""
@@ -75,22 +82,23 @@ class PowerUpManager:
 
     def update(self) -> None:
         """Spawn on schedule, move capsules, and drop any that fell off-screen."""
-        now = pygame.time.get_ticks()
-        if now >= self.next_spawn_at:
+        if self.next_spawn_at is not None and pygame.time.get_ticks() >= self.next_spawn_at:
             self.spawn()
-            self.next_spawn_at = now + self.settings.powerup_spawn_ms
+            self._schedule_next_spawn()
 
         self.powerups.update()
         for powerup in self.powerups.copy():
             if powerup.rect.top > self.screen_rect.bottom:
                 self.powerups.remove(powerup)
 
-    def spawn(self, kind: Optional[str] = None, x: Optional[int] = None) -> None:
-        """Drop a power-up from the top of the screen.
+    def spawn(self, kind: Optional[str] = None, x: Optional[int] = None,
+              y: int = 0) -> None:
+        """Drop a power-up, from the top of the screen by default.
 
         Args:
             kind: Which power-up to drop; random if None.
             x: Horizontal position; random if None.
+            y: Starting bottom edge in pixels; 0 is the top of the screen.
         """
         if kind is None:
             kind = random.choice(list(self.settings.powerup_types))
@@ -98,7 +106,21 @@ class PowerUpManager:
             margin = self.settings.powerup_size
             x = random.randint(margin, self.screen_rect.width - margin)
         self.powerups.add(PowerUp(self.images[kind], kind, x,
-                                  self.settings.powerup_speed))
+                                  self.settings.powerup_speed, y))
+
+    def drop_from(self, alien) -> bool:
+        """Roll the alien type's drop chance and maybe drop a random power-up.
+
+        Args:
+            alien: The Alien that was just destroyed.
+
+        Returns:
+            True if a power-up was dropped.
+        """
+        if random.random() < alien.stats['drop_chance']:
+            self.spawn(x=alien.rect.centerx, y=alien.rect.bottom)
+            return True
+        return False
 
     def check_pickups(self, ship: 'Ship') -> list:
         """Collect every power-up touching the ship and apply its effect.

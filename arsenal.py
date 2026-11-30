@@ -4,11 +4,12 @@ Author: Boston Deevech
 Purpose: The ship's weapon system. Milestone 1 replaces the base "5 bullets on
     screen" limit with three firing modes (single, spread, rapid), per-mode
     cooldowns, a heat/overheat mechanic, timed weapon power-ups, a coolant
-    effect, and an on-ship heat gauge.
+    effect, and an on-ship heat gauge. Milestone 2 adds reset() so the
+    weapon starts clean after the ship is destroyed.
 Starter Code Links:
     https://github.com/RedBeard41/alien_Invasion_starter
     https://github.com/LordKarnox/alien_Invasion_starter
-Date Updated: 2026-11-15
+Date Updated: 2026-11-30
 """
 import pygame
 from typing import TYPE_CHECKING
@@ -139,6 +140,15 @@ class Arsenal:
     def coolant_active(self) -> bool:
         """Return True while the coolant effect is running."""
         return pygame.time.get_ticks() < self.coolant_until
+
+    def reset(self) -> None:
+        """Clear bullets and return to a cool weapon in the base mode (respawn)."""
+        self.arsenal.empty()
+        self.mode = self.settings.base_weapon_mode
+        self.mode_expires_at = 0
+        self.heat = 0.0
+        self.overheated = False
+        self.coolant_until = 0
 
     # ----------------------------------------------------------------- drawing
     def draw(self) -> None:
