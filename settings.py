@@ -5,10 +5,12 @@ Purpose: Central home for every tunable value in the game. Static values are
     set once in __init__; values that may change during play live in
     initialize_dynamic_settings(). Milestone 1 adds weapon-mode, heat and
     power-up tuning tables used by arsenal.py, bullet.py and powerup.py.
+    Milestone 2 restores the fleet and lives settings and adds alien types,
+    enemy return fire and level difficulty scaling.
 Starter Code Links:
     https://github.com/RedBeard41/alien_Invasion_starter
     https://github.com/LordKarnox/alien_Invasion_starter
-Date Updated: 2026-11-15
+Date Updated: 2026-11-30
 """
 from pathlib import Path
 
@@ -77,7 +79,8 @@ class Settings:
         self.powerup_size: int = 34
         self.powerup_font_size: int = 14
         self.powerup_speed: float = 2.5
-        self.powerup_spawn_ms: int = 4000
+        # M2: power-ups now drop from destroyed aliens; 0 turns off timed drops.
+        self.powerup_spawn_ms: int = 0
         self.weapon_powerup_ms: int = 10000
         self.coolant_ms: int = 5000
         self.powerup_types: dict = {
@@ -89,15 +92,43 @@ class Settings:
         # Number keys 1-4 drop a specific power-up above the ship (demo/testing).
         self.debug_keys: bool = True
 
-        # --- MILESTONE 2 (fleet / scoring) - isolated, not used in M1 ---
-        # self.difficulty_scale = 1.1
-        # self.scores_file = ASSETS_DIR / 'file' / 'scores.json'
-        # self.alien_file = IMAGES_DIR / 'enemy_4.png'
-        # self.alien_w = 40
-        # self.alien_h = 40
-        # self.fleet_direction = 1  # 1 for right, -1 for left
+        # --- Fleet (Milestone 2) ---
+        self.difficulty_scale: float = 1.1
+        self.alien_file: Path = IMAGES_DIR / 'enemy_4.png'
+        self.alien_w: int = 40
+        self.alien_h: int = 40
+        self.fleet_direction: int = 1        # 1 for right, -1 for left
+        # Fraction of the screen height (from the top) and of the screen width
+        # the starting fleet fills. A narrower fleet has room to sweep side to
+        # side, so it drops less often and the player has time to react.
+        self.fleet_area: float = 0.45
+        self.fleet_width_area: float = 0.6
+        self.hit_flash_ms: int = 80
+        # Alien types: hit points, image tint (multiplied into the sprite),
+        # weight when picking who fires, power-up drop chance, and whether
+        # its shots aim at the ship. Rows are assigned top-to-bottom using
+        # fleet_row_types (the last entry repeats for any extra rows).
+        self.alien_types: dict = {
+            'tank':   {'hp': 3, 'tint': (255, 120, 120), 'fire_weight': 1,
+                       'drop_chance': 0.50, 'aimed': False},
+            'gunner': {'hp': 1, 'tint': (140, 255, 140), 'fire_weight': 3,
+                       'drop_chance': 0.15, 'aimed': True},
+            'grunt':  {'hp': 1, 'tint': (255, 255, 255), 'fire_weight': 1,
+                       'drop_chance': 0.08, 'aimed': False},
+        }
+        self.fleet_row_types: tuple = ('tank', 'gunner', 'grunt')
 
-        # --- FINAL SUBMISSION (Play button / HUD) - isolated, not used in M1 ---
+        # --- Enemy return fire (Milestone 2) ---
+        self.enemy_bullet_size: tuple = (8, 18)
+        self.enemy_bullet_color = (255, 170, 40)
+        self.enemy_aimed_color = (120, 255, 120)
+        # Color of the dashed "invasion line" at the top of the flight zone.
+        self.invasion_line_color = (255, 80, 80)
+
+        # --- FINAL SUBMISSION (scores file) - isolated, not used in M2 ---
+        # self.scores_file = ASSETS_DIR / 'file' / 'scores.json'
+
+        # --- FINAL SUBMISSION (Play button / HUD) - isolated, not used in M2 ---
         # self.button_w = 200
         # self.button_h = 50
         # self.button_color = (0, 135, 50)
@@ -107,15 +138,19 @@ class Settings:
     def initialize_dynamic_settings(self) -> None:
         """Initialize the settings that can change while the game is played."""
         self.ship_speed: float = 5
+        self.ship_limit: int = 3
 
-        # --- MILESTONE 2 (lives / fleet / scoring) - isolated, not used in M1 ---
-        # self.ship_limit = 3
-        # self.fleet_speed = 2
-        # self.fleet_dropspeed = 40
+        self.fleet_speed: float = 2
+        self.fleet_dropspeed: int = 30   # how far the fleet drops at an edge
+        self.enemy_fire_ms: float = 900  # time between enemy volleys
+        self.enemy_bullet_speed: float = 5
+
+        # --- FINAL SUBMISSION (scoring) - isolated, not used in M2 ---
         # self.alien_points = 50
 
-    # --- MILESTONE 2 (levels) - isolated, not used in M1 ---
-    # def increase_difficulty(self):
-    #     """Speed the game up after each cleared fleet."""
-    #     self.ship_speed *= self.difficulty_scale
-    #     self.fleet_speed *= self.difficulty_scale
+    def increase_difficulty(self) -> None:
+        """Make the next fleet faster and more aggressive after a level clear."""
+        self.ship_speed *= self.difficulty_scale
+        self.fleet_speed *= self.difficulty_scale
+        self.enemy_bullet_speed *= self.difficulty_scale
+        self.enemy_fire_ms /= self.difficulty_scale
