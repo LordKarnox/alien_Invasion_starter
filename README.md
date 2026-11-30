@@ -5,7 +5,7 @@ All project work is on the `track_1_mechanics` branch.
 
 ## Demo Videos
 
-- **Milestone_1_Demo:** PASTE_YOUTUBE_LINK_HERE
+- **Milestone_1_Demo:** (https://youtu.be/wY4r6g-LPCA)
 - **Milestone_2_Demo:** _coming soon_
 - **Final_Project_Demo:** _coming soon_
 
