@@ -6,11 +6,12 @@ Purpose: Central home for every tunable value in the game. Static values are
     initialize_dynamic_settings(). Milestone 1 adds weapon-mode, heat and
     power-up tuning tables used by arsenal.py, bullet.py and powerup.py.
     Milestone 2 restores the fleet and lives settings and adds alien types,
-    enemy return fire and level difficulty scaling.
+    enemy return fire and level difficulty scaling. The Final Submission
+    adds scoring, game-state timings, Play button and HUD settings.
 Starter Code Links:
     https://github.com/RedBeard41/alien_Invasion_starter
     https://github.com/LordKarnox/alien_Invasion_starter
-Date Updated: 2026-11-30
+Date Updated: 2026-12-17
 """
 from pathlib import Path
 
@@ -89,8 +90,9 @@ class Settings:
             'coolant': {'label': 'C', 'color': (40, 220, 120)},
             'shield':  {'label': 'SH', 'color': (0, 200, 255)},
         }
-        # Number keys 1-4 drop a specific power-up above the ship (demo/testing).
-        self.debug_keys: bool = True
+        # Number keys 1-4 drop a specific power-up above the ship and K skips a
+        # level (testing only). Off for the final game.
+        self.debug_keys: bool = False
 
         # --- Fleet (Milestone 2) ---
         self.difficulty_scale: float = 1.1
@@ -105,16 +107,16 @@ class Settings:
         self.fleet_width_area: float = 0.6
         self.hit_flash_ms: int = 80
         # Alien types: hit points, image tint (multiplied into the sprite),
-        # weight when picking who fires, power-up drop chance, and whether
-        # its shots aim at the ship. Rows are assigned top-to-bottom using
-        # fleet_row_types (the last entry repeats for any extra rows).
+        # weight when picking who fires, power-up drop chance, whether its
+        # shots aim at the ship, and base score points. Rows are assigned
+        # top-to-bottom using fleet_row_types (the last entry repeats).
         self.alien_types: dict = {
             'tank':   {'hp': 3, 'tint': (255, 120, 120), 'fire_weight': 1,
-                       'drop_chance': 0.50, 'aimed': False},
+                       'drop_chance': 0.50, 'aimed': False, 'points': 150},
             'gunner': {'hp': 1, 'tint': (140, 255, 140), 'fire_weight': 3,
-                       'drop_chance': 0.15, 'aimed': True},
+                       'drop_chance': 0.15, 'aimed': True, 'points': 100},
             'grunt':  {'hp': 1, 'tint': (255, 255, 255), 'fire_weight': 1,
-                       'drop_chance': 0.08, 'aimed': False},
+                       'drop_chance': 0.08, 'aimed': False, 'points': 50},
         }
         self.fleet_row_types: tuple = ('tank', 'gunner', 'grunt')
 
@@ -125,15 +127,21 @@ class Settings:
         # Color of the dashed "invasion line" at the top of the flight zone.
         self.invasion_line_color = (255, 80, 80)
 
-        # --- FINAL SUBMISSION (scores file) - isolated, not used in M2 ---
-        # self.scores_file = ASSETS_DIR / 'file' / 'scores.json'
+        # --- Scoring (Final Submission) ---
+        self.scores_file: Path = ASSETS_DIR / 'file' / 'scores.json'
+        self.score_scale: float = 1.5      # points multiplier gained per level
 
-        # --- FINAL SUBMISSION (Play button / HUD) - isolated, not used in M2 ---
-        # self.button_w = 200
-        # self.button_h = 50
-        # self.button_color = (0, 135, 50)
-        # self.button_font_size = 48
-        # self.HUD_font_size = 20
+        # --- Game states, Play button and HUD (Final Submission) ---
+        self.respawn_ms: int = 1500        # pause + blinking ship after a loss
+        self.level_banner_ms: int = 1800   # "LEVEL N" banner after a clear
+        self.button_w: int = 260
+        self.button_h: int = 60
+        self.button_color = (0, 135, 50)
+        self.button_hover_color = (0, 170, 70)
+        self.button_font_size: int = 40
+        self.HUD_font_size: int = 20
+        self.title_font_size: int = 72
+        self.overlay_color = (0, 0, 0, 150)  # dims the game behind menus
 
     def initialize_dynamic_settings(self) -> None:
         """Initialize the settings that can change while the game is played."""
@@ -145,12 +153,13 @@ class Settings:
         self.enemy_fire_ms: float = 900  # time between enemy volleys
         self.enemy_bullet_speed: float = 5
 
-        # --- FINAL SUBMISSION (scoring) - isolated, not used in M2 ---
-        # self.alien_points = 50
+        # Multiplies every alien's base points; grows each level.
+        self.points_multiplier: float = 1.0
 
     def increase_difficulty(self) -> None:
-        """Make the next fleet faster and more aggressive after a level clear."""
+        """Make the next fleet faster, more aggressive and worth more points."""
         self.ship_speed *= self.difficulty_scale
         self.fleet_speed *= self.difficulty_scale
         self.enemy_bullet_speed *= self.difficulty_scale
         self.enemy_fire_ms /= self.difficulty_scale
+        self.points_multiplier *= self.score_scale
