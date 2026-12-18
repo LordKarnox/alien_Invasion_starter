@@ -5,11 +5,12 @@ Purpose: The ship's weapon system. Milestone 1 replaces the base "5 bullets on
     screen" limit with three firing modes (single, spread, rapid), per-mode
     cooldowns, a heat/overheat mechanic, timed weapon power-ups, a coolant
     effect, and an on-ship heat gauge. Milestone 2 adds reset() so the
-    weapon starts clean after the ship is destroyed.
+    weapon starts clean after the ship is destroyed. The Final Submission
+    makes heat_color() public so the HUD's heat bar matches the gauge.
 Starter Code Links:
     https://github.com/RedBeard41/alien_Invasion_starter
     https://github.com/LordKarnox/alien_Invasion_starter
-Date Updated: 2026-11-30
+Date Updated: 2026-12-17
 """
 import pygame
 from typing import TYPE_CHECKING
@@ -170,7 +171,7 @@ class Arsenal:
         pygame.draw.rect(self.screen, (40, 40, 40), heat_frame)
         fill_h = int(height * self.heat / self.settings.heat_max)
         fill = pygame.Rect(heat_frame.left, heat_frame.bottom - fill_h, width, fill_h)
-        pygame.draw.rect(self.screen, self._heat_color(), fill)
+        pygame.draw.rect(self.screen, self.heat_color(), fill)
         if self.coolant_active():
             pygame.draw.rect(self.screen, self.settings.powerup_types['coolant']['color'],
                              heat_frame, 1)
@@ -186,7 +187,7 @@ class Arsenal:
                                 ship_rect.bottom - timer_h, width, timer_h)
             pygame.draw.rect(self.screen, color, timer)
 
-    def _heat_color(self) -> tuple:
+    def heat_color(self) -> tuple:
         """Pick the heat gauge color for the current heat level."""
         if self.overheated:
             flash_on = (pygame.time.get_ticks() // 150) % 2 == 0
