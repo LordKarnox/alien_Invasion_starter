@@ -71,7 +71,7 @@ class AlienInvasion:
         self.HUD = HUD(self)
 
         self.state = MENU
-        self.paused_at = 0           # when PAUSED began (to shift timers)
+        self.last_tick = 0           # clock at the previous frame (for pause)
         self.respawn_until = 0       # when RESPAWNING ends
         self.banner_until = 0        # when the "LEVEL N" banner disappears
         pygame.mouse.set_visible(True)
@@ -86,12 +86,25 @@ class AlienInvasion:
         """Run the main loop: input, update for the current state, draw, tick."""
         while self.running:
             self._check_events()
-            if self.state == PLAYING:
-                self._update_world()
-            elif self.state == RESPAWNING:
-                self._update_respawn()
+            self._update_state()
             self._update_screen()
             self.clock.tick(self.settings.FPS)
+
+    def _update_state(self) -> None:
+        """Do one frame of work for the current state.
+
+        PLAYING advances the world, RESPAWNING runs the blink timer, PAUSED
+        pushes every timer forward so nothing runs down, and MENU / GAME_OVER
+        only wait for the Play button.
+        """
+        now = pygame.time.get_ticks()
+        if self.state == PAUSED:
+            self._shift_timers(now - self.last_tick)
+        self.last_tick = now
+        if self.state == PLAYING:
+            self._update_world()
+        elif self.state == RESPAWNING:
+            self._update_respawn()
 
     def _update_world(self) -> None:
         """Advance one frame of gameplay (only called while PLAYING)."""
@@ -225,20 +238,19 @@ class AlienInvasion:
 
     # ----------------------------------------------------------- game states
     def _toggle_pause(self) -> None:
-        """Switch PLAYING <-> PAUSED, shifting timers so nothing expires."""
-        now = pygame.time.get_ticks()
+        """Switch PLAYING <-> PAUSED (run_game freezes timers while paused)."""
         if self.state == PLAYING:
             self.state = PAUSED
-            self.paused_at = now
             self.ship.firing = False
             pygame.mouse.set_visible(True)
         elif self.state == PAUSED:
-            self._shift_timers(now - self.paused_at)
             self.state = PLAYING
             pygame.mouse.set_visible(False)
 
     def _shift_timers(self, delta: int) -> None:
         """Push every running timer forward by `delta` ms (time spent paused)."""
+        if delta <= 0:
+            return
         arsenal = self.ship.arsenal
         if arsenal.mode_expires_at:
             arsenal.mode_expires_at += delta
@@ -247,6 +259,8 @@ class AlienInvasion:
             arsenal.coolant_until += delta
         arsenal.last_shot_at += delta
         self.alien_fleet.next_fire_at += delta
+        if self.powerups.next_spawn_at is not None:
+            self.powerups.next_spawn_at += delta
         if self.banner_until:
             self.banner_until += delta
 
