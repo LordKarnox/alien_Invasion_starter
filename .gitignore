@@ -14,3 +14,6 @@ Thumbs.db
 
 # Stale nested copy of the original starter (not part of the game)
 alien_Invasion_starter/
+
+# Runtime data written by the game (high score)
+Assets/file/scores.json
