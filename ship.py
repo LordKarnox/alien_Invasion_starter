@@ -4,11 +4,13 @@ Author: Boston Deevech
 Purpose: The player's ship. Milestone 1 adds free movement inside a lower
     "flight zone" (WASD or arrow keys), hold-to-fire, and a stacking energy
     shield. In Milestone 2 each shield charge absorbs one enemy shot; alien
-    ramming is checked by the fleet (AlienFleet.check_ship_rammed).
+    ramming is checked by the fleet (AlienFleet.check_ship_rammed). The
+    Final Submission adds a `visible` flag so the ship can blink while it
+    respawns.
 Starter Code Links:
     https://github.com/RedBeard41/alien_Invasion_starter
     https://github.com/LordKarnox/alien_Invasion_starter
-Date Updated: 2026-11-30
+Date Updated: 2026-12-17
 """
 import pygame
 from typing import TYPE_CHECKING, Optional
@@ -46,6 +48,7 @@ class Ship:
         self.arsenal = arsenal
         self.firing = False
         self.shield = 0
+        self.visible = True     # False hides the ship (respawn blink)
         self.center_ship()
 
     def update(self) -> None:
@@ -79,6 +82,8 @@ class Ship:
         """Draw bullets, the ship, its shield ring, and its weapon gauges."""
         if self.arsenal:
             self.arsenal.draw()
+        if not self.visible:
+            return
         self.screen.blit(self.image, self.rect)
         self._draw_shield()
         if self.arsenal:
