@@ -1,24 +1,22 @@
 """
 Program Name: alien_invasion.py - Starbase Overdrive (Alien Invasion, Track 1: Custom Game Mechanics)
 Author: Boston Deevech
-Purpose: Main game loop. Milestone 1 prototyped the ship mechanics
-    (four-way movement, three firing modes, weapon heat, power-ups).
-    Milestone 2 adds the alien fleet with three alien types, enemy return
-    fire, power-up drops from destroyed aliens, lives, levels and the loss
-    conditions. Scoring, the HUD and the Play button are isolated (commented
-    out) until the Final Submission; lives/level messages print to the console.
+Purpose: Main game class, game-state machine and main loop.
+    Milestone 1: four-way movement, three firing modes, weapon heat, power-ups.
+    Milestone 2: alien fleet with three types, return fire, drops, lives,
+    levels and loss conditions.
+    Final Submission: game states (MENU, PLAYING, PAUSED, RESPAWNING,
+    GAME_OVER), a Play / Play Again button, scoring with a saved high score,
+    and a HUD matched to the custom mechanics.
 
-    Controls: WASD / arrow keys move, hold SPACE to fire, Q or ESC quits.
-    Debug (settings.debug_keys): 1 = Spread, 2 = Rapid, 3 = Coolant,
-    4 = Shield power-up dropped above the ship; K = destroy the fleet
-    (skip to the next level).
+    Controls: WASD / arrow keys move, hold SPACE to fire, P or ESC pauses,
+    ENTER or the Play button starts, Q quits.
 Starter Code Links:
     https://github.com/RedBeard41/alien_Invasion_starter
     https://github.com/LordKarnox/alien_Invasion_starter
-Date Updated: 2026-11-30
+Date Updated: 2026-12-17
 """
 import sys
-from time import sleep
 import pygame
 from ship import Ship
 from settings import Settings
@@ -26,10 +24,13 @@ from arsenal import Arsenal
 from powerup import PowerUpManager
 from alien_fleet import AlienFleet
 from game_stats import GameStats
+from button import Button
+from hud import HUD
 
-# --- FINAL SUBMISSION (Play button / HUD) - isolated, not used in M2 ---
-# from button import Button
-# from hud import HUD
+# Game states. Only PLAYING advances the world; RESPAWNING holds it for a
+# moment after a lost ship; PAUSED freezes it; MENU and GAME_OVER show the button.
+MENU, PLAYING, PAUSED, RESPAWNING, GAME_OVER = (
+    'menu', 'playing', 'paused', 'respawning', 'game_over')
 
 
 class AlienInvasion:
@@ -44,15 +45,17 @@ class AlienInvasion:
         pygame.init()
         self.settings = Settings()
         self.settings.initialize_dynamic_settings()
-        self.game_stats = GameStats(self)
 
         self.screen = pygame.display.set_mode(
             (self.settings.screen_width, self.settings.screen_height))
         pygame.display.set_caption(self.settings.name)
+        self.game_stats = GameStats(self)
 
         self.bg = pygame.image.load(self.settings.bg_file).convert()
         self.bg = pygame.transform.scale(
             self.bg, (self.settings.screen_width, self.settings.screen_height))
+        self.overlay = pygame.Surface(self.screen.get_size(), pygame.SRCALPHA)
+        self.overlay.fill(self.settings.overlay_color)
         self.running = True
         self.clock = pygame.time.Clock()
 
@@ -64,44 +67,93 @@ class AlienInvasion:
         self.ship = Ship(self, Arsenal(self))
         self.powerups = PowerUpManager(self)
         self.alien_fleet = AlienFleet(self)
+        self.play_button = Button(self, 'Play', y_offset=40)
+        self.HUD = HUD(self)
 
-        # No Play button until the Final Submission, so the game starts active.
-        self.game_active = True
-        self._print_status('Level 1 start')
+        self.state = MENU
+        self.paused_at = 0           # when PAUSED began (to shift timers)
+        self.respawn_until = 0       # when RESPAWNING ends
+        self.banner_until = 0        # when the "LEVEL N" banner disappears
+        pygame.mouse.set_visible(True)
 
-        # --- FINAL SUBMISSION - isolated ---
-        # self.game_active = False
-        # self.play_button = Button(self, 'Play')
-        # self.HUD = HUD(self)
+    @property
+    def game_active(self) -> bool:
+        """True while a game is in progress (playing or respawning)."""
+        return self.state in (PLAYING, RESPAWNING)
 
+    # ------------------------------------------------------------ main loop
     def run_game(self) -> None:
-        """Run the main loop: input, update, collisions, draw, tick."""
+        """Run the main loop: input, update for the current state, draw, tick."""
         while self.running:
             self._check_events()
-
-            if self.game_active:
-                self.ship.update()
-                self.alien_fleet.update_fleet()
-                self.powerups.update()
-                self._check_powerup_pickups()
-                self._check_collisions()
-
+            if self.state == PLAYING:
+                self._update_world()
+            elif self.state == RESPAWNING:
+                self._update_respawn()
             self._update_screen()
             self.clock.tick(self.settings.FPS)
 
-    # ---------------------------------------------------------------- drawing
+    def _update_world(self) -> None:
+        """Advance one frame of gameplay (only called while PLAYING)."""
+        self.ship.update()
+        self.alien_fleet.update_fleet()
+        self.powerups.update()
+        self._check_powerup_pickups()
+        self._check_collisions()
+
+    def _update_respawn(self) -> None:
+        """Blink the ship, then hand control back once the timer runs out."""
+        now = pygame.time.get_ticks()
+        self.ship.visible = (now // 120) % 2 == 0
+        if now >= self.respawn_until:
+            self.ship.visible = True
+            self.alien_fleet.next_fire_at = now + 1000   # brief grace period
+            self.state = PLAYING
+
+    # --------------------------------------------------------------- drawing
     def _update_screen(self) -> None:
-        """Redraw the background, invasion line, fleet, power-ups and ship."""
+        """Draw the world, then the HUD and whatever overlay the state needs."""
         self.screen.blit(self.bg, (0, 0))
         self._draw_invasion_line()
         self.alien_fleet.draw()
         self.powerups.draw()
-        self.ship.draw()
-        # self.HUD.draw()                           # FINAL SUBMISSION
-        # if not self.game_active:                  # FINAL SUBMISSION
-        #     self.play_button.draw()
-        #     pygame.mouse.set_visible(True)
+        if self.state != MENU:
+            self.ship.draw()
+            self.HUD.draw()
+        self._draw_state_overlay()
         pygame.display.flip()
+
+    def _draw_state_overlay(self) -> None:
+        """Draw the menu, pause, game-over or level-up text for the state."""
+        hud = self.HUD
+        if self.state == MENU:
+            self.screen.blit(self.overlay, (0, 0))
+            hud.draw_center_text([
+                ('STARBASE OVERDRIVE', 'big', None),
+                ('Track 1 - Custom Game Mechanics', 'small', (150, 210, 255)),
+                (f'Hi-Score: {self.game_stats.hi_score:,}', 'small', None)],
+                top=170)
+            self.play_button.draw()
+            hud.draw_center_text([
+                ('WASD / Arrows: move     Space: fire', 'small', (200, 200, 200)),
+                ('P: pause     Q: quit     Enter: play', 'small', (200, 200, 200))],
+                top=self.play_button.rect.bottom + 50)
+        elif self.state == PAUSED:
+            self.screen.blit(self.overlay, (0, 0))
+            hud.draw_center_text([('PAUSED', 'big', None),
+                                  ('Press P to resume', 'small', None)], top=300)
+        elif self.state == GAME_OVER:
+            self.screen.blit(self.overlay, (0, 0))
+            lines = [('GAME OVER', 'big', (255, 90, 90)),
+                     (f'Score: {self.game_stats.score:,}   Level: {self.game_stats.level}',
+                      'mid', None)]
+            if self.game_stats.new_high_score:
+                lines.append(('NEW HIGH SCORE!', 'mid', (255, 220, 60)))
+            hud.draw_center_text(lines, top=170)
+            self.play_button.draw()
+        elif self.state == PLAYING and pygame.time.get_ticks() < self.banner_until:
+            hud.draw_center_text([(f'LEVEL {self.game_stats.level}', 'big', None)],
+                                 top=330)
 
     def _draw_invasion_line(self) -> None:
         """Draw the dashed line aliens must not cross (top of the flight zone)."""
@@ -112,7 +164,7 @@ class AlienInvasion:
 
     # ----------------------------------------------------------------- input
     def _check_events(self) -> None:
-        """Respond to window and keyboard events."""
+        """Respond to window, keyboard and mouse events."""
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 self._quit()
@@ -120,19 +172,23 @@ class AlienInvasion:
                 self._check_keydown_events(event)
             elif event.type == pygame.KEYUP:
                 self._check_keyup_events(event)
-            # elif event.type == pygame.MOUSEBUTTONDOWN:   # FINAL SUBMISSION
-            #     self._check_button_clicked()
+            elif event.type == pygame.MOUSEBUTTONDOWN:
+                self._check_button_clicked()
 
     def _check_keydown_events(self, event: pygame.event.Event) -> None:
-        """Start moving/firing, use debug keys, or quit on key press.
-
-        Quitting works at any time (including after game over); everything
-        else only works while the game is active.
-        """
-        if event.key in (pygame.K_q, pygame.K_ESCAPE):
+        """Route a key press according to the current game state."""
+        if event.key == pygame.K_q:
             self._quit()
-        if not self.game_active:
-            return
+        elif event.key in (pygame.K_p, pygame.K_ESCAPE):
+            self._toggle_pause()
+        elif event.key in (pygame.K_RETURN, pygame.K_KP_ENTER) and \
+                self.state in (MENU, GAME_OVER):
+            self.restart_game()
+        elif self.state == PLAYING:
+            self._check_play_keys(event)
+
+    def _check_play_keys(self, event: pygame.event.Event) -> None:
+        """Start moving/firing (and debug keys) while PLAYING."""
         if event.key in (pygame.K_d, pygame.K_RIGHT):
             self.ship.moving_right = True
         elif event.key in (pygame.K_a, pygame.K_LEFT):
@@ -161,6 +217,50 @@ class AlienInvasion:
         elif event.key == pygame.K_SPACE:
             self.ship.firing = False
 
+    def _check_button_clicked(self) -> None:
+        """Start a new game when Play / Play Again is clicked."""
+        if self.state in (MENU, GAME_OVER) and \
+                self.play_button.check_clicked(pygame.mouse.get_pos()):
+            self.restart_game()
+
+    # ----------------------------------------------------------- game states
+    def _toggle_pause(self) -> None:
+        """Switch PLAYING <-> PAUSED, shifting timers so nothing expires."""
+        now = pygame.time.get_ticks()
+        if self.state == PLAYING:
+            self.state = PAUSED
+            self.paused_at = now
+            self.ship.firing = False
+            pygame.mouse.set_visible(True)
+        elif self.state == PAUSED:
+            self._shift_timers(now - self.paused_at)
+            self.state = PLAYING
+            pygame.mouse.set_visible(False)
+
+    def _shift_timers(self, delta: int) -> None:
+        """Push every running timer forward by `delta` ms (time spent paused)."""
+        arsenal = self.ship.arsenal
+        if arsenal.mode_expires_at:
+            arsenal.mode_expires_at += delta
+            arsenal.mode_started_at += delta
+        if arsenal.coolant_until:
+            arsenal.coolant_until += delta
+        arsenal.last_shot_at += delta
+        self.alien_fleet.next_fire_at += delta
+        if self.banner_until:
+            self.banner_until += delta
+
+    def restart_game(self) -> None:
+        """Reset settings, stats, ship and fleet, then go to PLAYING."""
+        self.settings.initialize_dynamic_settings()
+        self.game_stats.reset_stats()
+        self._reset_level()
+        self._reset_ship()
+        self.play_button.set_msg('Play Again')
+        self.banner_until = pygame.time.get_ticks() + self.settings.level_banner_ms
+        self.state = PLAYING
+        pygame.mouse.set_visible(False)
+
     # ------------------------------------------------------------ collisions
     def _check_powerup_pickups(self) -> None:
         """Apply any power-ups the ship touched and play the pickup sound."""
@@ -169,32 +269,28 @@ class AlienInvasion:
 
     def _check_collisions(self) -> None:
         """Resolve bullet hits, enemy fire, loss conditions and level clears."""
-        # 1. Player bullets damage aliens; destroyed aliens may drop power-ups.
+        # 1. Player bullets damage aliens; destroyed aliens score and may drop.
         hit_count, destroyed = self.alien_fleet.check_collisions(
             self.ship.arsenal.arsenal)
         if hit_count:
             self._play_impact()
         for alien in destroyed:
             self.powerups.drop_from(alien)
-        # if destroyed:                              # FINAL SUBMISSION
-        #     self.game_stats.update(destroyed)
-        #     self.HUD.update_scores()
+        if destroyed:
+            self.game_stats.update(destroyed)
 
         # 2. Enemy shots: each shield charge blocks one, otherwise lose a ship.
         for _ in self.alien_fleet.check_enemy_fire(self.ship):
             if self.ship.absorb_hit():
                 self._play_impact()
-                print(f'Shield blocked a shot! Shield left: {self.ship.shield}')
             else:
-                self._ship_destroyed('hit by enemy fire')
+                self._ship_destroyed()
                 return
 
         # 3. Loss conditions that shields cannot stop.
-        if self.alien_fleet.check_ship_rammed(self.ship):
-            self._ship_destroyed('rammed by an alien')
-            return
-        if self.alien_fleet.check_invasion(self.ship.top_limit):
-            self._ship_destroyed('aliens crossed the invasion line')
+        if (self.alien_fleet.check_ship_rammed(self.ship)
+                or self.alien_fleet.check_invasion(self.ship.top_limit)):
+            self._ship_destroyed()
             return
 
         # 4. Whole fleet destroyed: next, harder level.
@@ -202,29 +298,25 @@ class AlienInvasion:
             self._next_level()
 
     # ------------------------------------------------------- lives and levels
-    def _ship_destroyed(self, reason: str) -> None:
-        """Lose a life; respawn with a fresh fleet, or end the game at 0 lives."""
-        print(f'Ship lost - {reason}.')
+    def _ship_destroyed(self) -> None:
+        """Lose a life: go to RESPAWNING, or to GAME_OVER at 0 lives."""
         if self.game_stats.lose_ship():
-            self._print_status('Respawning')
             self._reset_level()
-            self.ship.center_ship()
-            self.ship.shield = 0
-            self.ship.arsenal.reset()
-            sleep(0.5)
+            self._reset_ship()
+            self.respawn_until = pygame.time.get_ticks() + self.settings.respawn_ms
+            self.state = RESPAWNING
         else:
-            self.game_active = False
             self.ship.firing = False
-            print('GAME OVER - no ships left. Press Q to quit.')
-            # pygame.mouse.set_visible(True)         # FINAL SUBMISSION
+            self.game_stats.save_scores()
+            self.state = GAME_OVER
+            pygame.mouse.set_visible(True)
 
     def _next_level(self) -> None:
         """Speed the game up, bump the level and send in a new fleet."""
         self.settings.increase_difficulty()
         self.game_stats.update_level()
-        self._print_status(f'Fleet destroyed! Level {self.game_stats.level} start')
         self._reset_level()
-        # self.HUD.update_level()                    # FINAL SUBMISSION
+        self.banner_until = pygame.time.get_ticks() + self.settings.level_banner_ms
 
     def _reset_level(self) -> None:
         """Clear player shots and power-ups and build a new fleet."""
@@ -232,10 +324,12 @@ class AlienInvasion:
         self.powerups.clear()
         self.alien_fleet.reset()
 
-    def _print_status(self, message: str) -> None:
-        """Print lives and level to the console (stand-in until the HUD)."""
-        print(f'{message} | Level: {self.game_stats.level} | '
-              f'Ships left: {self.game_stats.ships_left}')
+    def _reset_ship(self) -> None:
+        """Center the ship with no shield and a cool, basic weapon."""
+        self.ship.center_ship()
+        self.ship.shield = 0
+        self.ship.visible = True
+        self.ship.arsenal.reset()
 
     def _play_impact(self) -> None:
         """Play the short impact sound."""
@@ -243,31 +337,11 @@ class AlienInvasion:
         self.impact_sound.fadeout(400)
 
     def _quit(self) -> None:
-        """Shut pygame down and exit the program."""
+        """Save the high score, shut pygame down and exit."""
         self.running = False
-        # self.game_stats.save_scores()             # FINAL SUBMISSION
+        self.game_stats.save_scores()
         pygame.quit()
         sys.exit()
-
-    # ==================================================================
-    # FINAL SUBMISSION - Play button and restart (isolated in M2)
-    # ==================================================================
-    # def _check_button_clicked(self):
-    #     """Start a new game when the Play button is clicked."""
-    #     mouse_pos = pygame.mouse.get_pos()
-    #     if self.play_button.check_clicked(mouse_pos):
-    #         self.restart_game()
-    #
-    # def restart_game(self):
-    #     """Reset settings, stats, HUD and level, then go active."""
-    #     self.settings.initialize_dynamic_settings()
-    #     self.game_stats.reset_stats()
-    #     self.HUD.update_scores()
-    #     self.HUD.update_level()
-    #     self._reset_level()
-    #     self.ship.center_ship()
-    #     self.game_active = True
-    #     pygame.mouse.set_visible(False)
 
 
 if __name__ == '__main__':
