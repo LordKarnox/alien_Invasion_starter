@@ -26,15 +26,25 @@ All project work is on the `track_1_mechanics` branch.
 - 3 lives; clearing a fleet starts a faster, more aggressive level; 0 lives = game over
 - Lives and level print to the console; scoring, HUD and the Play button stay isolated until the Final Submission
 
+## Final Submission — UI and Game States
+
+- Game states: **MENU → PLAYING ⇄ PAUSED**, **PLAYING → RESPAWNING → PLAYING** (1.5 s blinking grace period), **PLAYING → GAME_OVER → Play Again**
+- Play / Play Again button (click or Enter); timers shift while paused so power-ups don't expire
+- Scoring by alien type (Grunt 50, Gunner 100, Tank 150), ×1.5 per level; high score saved to `Assets/file/scores.json`
+- HUD: lives (ship icons), level, score, max score, high score, weapon mode + power-up timer, shield charges, heat bar with OVERHEAT / COOLANT tags
+- Fixed from earlier milestones: lives/level no longer console-only, respawn no longer freezes input, game over now restarts, debug keys off by default
+
 ## Controls
 
 | Key | Action |
 | --- | --- |
 | WASD / Arrow keys | Move |
 | Space (hold) | Fire |
-| 1 / 2 / 3 / 4 | Debug: drop Spread / Rapid / Coolant / Shield above the ship |
-| K | Debug: destroy the fleet (skip to the next level) |
-| Q / Esc | Quit |
+| 1 / 2 / 3 / 4 | Debug (settings.debug_keys = True): drop Spread / Rapid / Coolant / Shield above the ship |
+| K | Debug (settings.debug_keys = True): destroy the fleet (skip to the next level) |
+| P / Esc | Pause / resume |
+| Enter | Play / Play Again |
+| Q | Quit |
 
 ## Running the Game
 
