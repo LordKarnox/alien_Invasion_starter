@@ -9,6 +9,13 @@ All project work is on the `track_1_mechanics` branch.
 - **Milestone_2_Demo:** (https://youtu.be/pnjEDrdkYek)
 - **Final_Project_Demo:** (https://youtu.be/MZh1hH7LXWg)
 
+## Final Presentation
+
+Karnoxia Studios · Boston Deevech
+
+- **Presentation_Video:** (https://youtu.be/3wql6vI5q7Y)
+- **Slide_Deck:** (https://docs.google.com/presentation/d/1olAN3UQUmDVhaMSRsMohPgwyxDxrXxAtFrYp3xNxoQU/edit?usp=sharing)
+
 ## Milestone 1 — Rapid Prototype of Core Mechanics
 
 - Four-way ship movement inside a lower flight zone
